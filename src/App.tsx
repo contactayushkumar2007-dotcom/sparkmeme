@@ -69,8 +69,13 @@ function HeaderAuth() {
 
       {open && (
         <div className="absolute right-0 top-full mt-2 w-52 bg-black border border-neutral-700 rounded-xl overflow-hidden animate-fade-in z-50">
-          <div className="px-4 py-3 border-b border-neutral-800">
-            <p className="text-xs text-white truncate">{email}</p>
+          <div className="flex items-center gap-3 px-4 py-3 border-b border-neutral-800">
+            <span className="w-7 h-7 rounded-full bg-white text-black text-xs font-bold flex items-center justify-center flex-shrink-0">
+              {letter}
+            </span>
+            <p className="text-xs text-white truncate" title={email}>
+              {email}
+            </p>
           </div>
           <button
             onClick={async () => {
