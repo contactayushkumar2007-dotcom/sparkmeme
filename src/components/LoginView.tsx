@@ -3,7 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, ArrowLeft } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import SmirkLogo from './SmirkLogo';
+import Logo from './Logo';
 
 type Mode = 'login' | 'signup';
 
@@ -130,7 +130,7 @@ export default function LoginView() {
 
         <div className="border border-neutral-700 rounded-2xl bg-black p-8 sm:p-10 animate-fade-in">
           <div className="flex flex-col items-center text-center mb-8">
-            <SmirkLogo size={44} className="text-white mb-4" />
+            <Logo size={72} className="mb-4" />
             <h1 className="font-display text-3xl font-extrabold tracking-tight lowercase text-white leading-none">
               {mode === 'login' ? 'welcome back' : 'join sparkmeme'}
             </h1>

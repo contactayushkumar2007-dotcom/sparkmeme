@@ -1,12 +1,13 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
-import { Bookmark, Sparkles, LogOut, Loader2 } from 'lucide-react';
+import { Bookmark, LogOut, Loader2 } from 'lucide-react';
 import type { GeneratorType, SavedItem } from './types';
 import { useAuth } from './contexts/AuthContext';
 import HomeView from './components/HomeView';
 import GeneratorView from './components/GeneratorView';
 import SavedView from './components/SavedView';
 import LoginView from './components/LoginView';
+import Logo from './components/Logo';
 
 type View =
   | { name: 'home' }
@@ -208,8 +209,10 @@ function AppShell() {
             onClick={goHome}
             className="flex items-center gap-2 text-sm font-medium text-black hover:opacity-70 transition-opacity"
           >
-            <Sparkles size={16} strokeWidth={1.5} />
-            SparkMeme
+            <Logo size={32} />
+            <span className="font-display text-base font-extrabold tracking-tight lowercase">
+              sparkmeme
+            </span>
           </button>
 
           <div className="flex items-center gap-5">
