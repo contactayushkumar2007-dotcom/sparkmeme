@@ -6,9 +6,7 @@ export function fetchAdviceSlip(): Promise<string>;
 export function fetchDadJoke(): Promise<string>;
 export function fetchProfilePersona(): Promise<PersonaResult>;
 
-export class LimitError extends Error {
-  remaining: number;
-}
+export class AuthError extends Error {}
 
 export class GenerationError extends Error {
   debug: string;
@@ -16,7 +14,7 @@ export class GenerationError extends Error {
 
 export interface CustomResult {
   text: string;
-  remaining: number;
+  remaining: number | null;
 }
 
 export function generateCustom(format: string, prompt?: string | null): Promise<CustomResult>;

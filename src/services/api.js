@@ -1,18 +1,19 @@
 // API service for SparkMeme generators.
 //
-// Each function fetches from a real public API and falls back to mock data
-// if the network request fails. Components stay unchanged.
+// fetchAdviceSlip / fetchDadJoke / fetchProfilePersona call free public APIs
+// directly from the browser and fall back to mock data on failure.
 //
-// generateCustom() calls the rate-limited "generate-custom" Edge Function
-// and returns { text, remaining } or throws a LimitError on 429.
+// generateCustom() calls the server-side /.netlify/functions/generate endpoint
+// with the logged-in user's Supabase access token. AI keys never appear here.
 
 import {
   adviceSlips,
   profilePersonas,
   dadJokes,
 } from '../data/mock.js';
+import { supabase } from '../lib/supabase';
 
-const EDGE_FUNCTION_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generate-custom`;
+const GENERATE_FUNCTION_URL = '/.netlify/functions/generate';
 
 function randomItem(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -84,7 +85,7 @@ export async function fetchProfilePersona() {
   }
 }
 
-// --- Rate-limited custom generation via Edge Function ---
+// --- Server-side AI generation via Netlify Function ---
 
 export class LimitError extends Error {
   constructor(message, remaining) {
@@ -102,59 +103,59 @@ export class GenerationError extends Error {
   }
 }
 
+export class AuthError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'AuthError';
+  }
+}
+
 export async function generateCustom(format, prompt) {
-  const apiKey = import.meta.env.VITE_GROQ_API_KEY;
-  if (!apiKey) {
-    return {
-      text: "Configuration Error: VITE_GROQ_API_KEY is missing in Netlify.",
-      remaining: 50
-    };
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new AuthError('You need to log in to generate.');
   }
 
-  const systemPrompt = `You are a viral meme caption generator.
-Generate a short, funny meme punchline or caption based on the user request.
-Format: ${format || 'joke'}
-User prompt: ${prompt || 'random internet humor'}
-Rules: Respond ONLY with the punchline text. Do not add quotes, markdown, or commentary.`;
-
+  let res;
   try {
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
+    res = await fetch(GENERATE_FUNCTION_URL, {
+      method: 'POST',
       headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiKey}`
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-20b",
-
-       messages: [
-          { role: "user", content: systemPrompt }
-        ],
-        temperature: 0.8
-      })
+      body: JSON.stringify({ type: 'custom', format, prompt }),
     });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      return {
-        text: `Groq Error (${res.status}): ${errText || res.statusText}`,
-        remaining: 50
-      };
-    }
-
-    const data = await res.json();
-    const generatedText = data?.choices?.[0]?.message?.content?.trim() || "When production actually works on the first try.";
-
-    return {
-      text: generatedText,
-      remaining: 50
-    };
-  } catch (err) {
-    return {
-      text: `Fetch Error: ${err.message || 'Request failed'}`,
-      remaining: 50
-    };
+  } catch {
+    throw new GenerationError(
+      "Couldn't reach the generator. Check your connection and try again."
+    );
   }
+
+  const data = await res.json().catch(() => ({}));
+
+  if (res.status === 401) {
+    throw new AuthError(data.message || 'Your session expired. Log in again.');
+  }
+
+  if (!res.ok) {
+    throw new GenerationError(
+      data.message || `Request failed (${res.status}).`,
+      data.debug
+    );
+  }
+
+  if (typeof data.text !== 'string' || !data.text) {
+    throw new GenerationError('The generator returned an empty result.');
+  }
+
+  return {
+    text: data.text,
+    remaining: typeof data.remaining === 'number' ? data.remaining : null,
+  };
 }
 
 export async function getRemainingGenerations() {

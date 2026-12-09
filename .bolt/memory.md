@@ -2,7 +2,7 @@
 
 ## Product intent & audience
 
-- SparkMeme: meme generation web app (Vite + React + Tailwind). Core generation features existed before auth and must remain untouched.
+- SparkMeme: meme generation web app (Vite + React + Tailwind, deployed on Netlify). Core generation features existed before auth and must remain untouched.
 - Auth is required to generate; anonymous visitors can browse the home page but hit a "log in to continue" gate when attempting to generate.
 
 ## Brand personality & voice
@@ -19,13 +19,17 @@
 
 ## Decisions, constraints & rationale
 
-- Supabase Auth is the auth provider (already connected to the project).
-- Session persistence via `getSession` + `onAuthStateChange`; login redirects to the main generator at `/login` → generator flow.
-- Supabase URL and anon key come from `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` env vars (matching the existing API service convention); never hardcode keys.
-- Database: `public.profiles` table (id uuid PK referencing `auth.users`, email, created_at timestamptz), `handle_new_user` trigger on signup, RLS policies restricting select/update to the owning user (applied live; SQL also provided to the user for records).
+- Supabase Auth is the auth provider; session persistence via `getSession` + `onAuthStateChange`; Supabase URL/anon key from `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`. Never hardcode keys.
+- Database: `public.profiles` table (id uuid PK referencing `auth.users`, email, created_at timestamptz), `handle_new_user` trigger on signup, RLS restricting select/update to owning user.
+- AI calls are server-side only: Netlify Function `netlify/functions/generate` reads `GEMINI_API_KEY` / `GROQ_API_KEY` from `process.env` (never `VITE_` variables). Gemini (flash + fallback model) for advice/personas/jokes; Groq for custom captions. Same models/prompts as the prior in-browser implementation.
+- The function requires `Authorization: Bearer <Supabase access token>`, verifies the user via Supabase, and returns 401 if unauthenticated; frontend sends the logged-in user's access token to `/.netlify/functions/generate`. All `VITE_GEMINI_API_KEY` / `VITE_GROQ_API_KEY` usages removed (including deploy workflow).
+- Old anonymous rate limits (5/day per visitor) were dropped in favor of auth-gating; per-user daily limits not re-implemented.
 - Lucide icons only (per `.bolt/prompt` global instructions); modules imported via `@/` alias.
+- Netlify config in `netlify.toml`.
 
 ## Open questions & assumptions
 
-- Sign-up/reset email flow not yet verified in a live browser; user should test account creation and confirm reset email delivery.
-- Assumed email/password is the only auth method for now; no OAuth providers requested.
+- User must add `GEMINI_API_KEY` and `GROQ_API_KEY` in Netlify site settings; until then, affected generators show a "not configured" message.
+- Old rate limits removed — per-user daily limits may be requested later.
+- Sign-up/reset email flow not yet verified live in a browser.
+- Assumed email/password is the only auth method; no OAuth providers requested.

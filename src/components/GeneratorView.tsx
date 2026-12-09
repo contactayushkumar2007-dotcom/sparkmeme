@@ -7,7 +7,7 @@ import {
   fetchDadJoke,
   generateCustom,
   getRemainingGenerations,
-  LimitError,
+  AuthError,
   GenerationError,
 } from '../services/api.js';
 
@@ -44,6 +44,7 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
   const [limitReached, setLimitReached] = useState(false);
   const [limitMessage, setLimitMessage] = useState('');
   const [remaining, setRemaining] = useState<number>(MAX_GENERATIONS);
+  const [authError, setAuthError] = useState(false);
   const [copied, setCopied] = useState(false);
   const [debugInfo, setDebugInfo] = useState('');
   const [saved, setSaved] = useState(false);
@@ -77,6 +78,7 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
     setLoading(true);
     setError(false);
     setErrorWithRetry(false);
+    setAuthError(false);
     setCopied(false);
     setSaved(false);
     setPersona(null);
@@ -86,23 +88,19 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
     if (isCustom) {
       try {
         const custom = await generateCustom(format, prompt || null);
-        setRemaining(custom.remaining);
-        if (custom.remaining <= 0) {
-          setLimitReached(true);
-          setLimitMessage("You've reached today's free limit. Come back tomorrow.");
+        if (custom.remaining !== null) {
+          setRemaining(custom.remaining);
+          if (custom.remaining <= 0) {
+            setLimitReached(true);
+            setLimitMessage(
+              "You've reached today's free limit. Come back tomorrow."
+            );
+          }
         }
-        if (custom.text) {
-          setResult(custom.text);
-        } else {
-          throw new Error('No result from AI');
-        }
+        setResult(custom.text);
       } catch (err) {
-        if (err instanceof LimitError) {
-          setRemaining(err.remaining);
-          setLimitReached(true);
-          setLimitMessage(
-            err.message || "You've reached today's free limit. Come back tomorrow."
-          );
+        if (err instanceof AuthError) {
+          setAuthError(true);
         } else {
           setError(true);
           if (err instanceof GenerationError && err.debug) {
@@ -282,7 +280,9 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
               <div className="flex items-center justify-center gap-2 mb-3">
                 <AlertCircle size={16} strokeWidth={1.5} className="text-gray-400" />
                 <p className="text-sm text-gray-500">
-                  {isCustom
+                  {isCustom && authError
+                    ? 'You need to log in to generate. Log in and try again.'
+                    : isCustom
                     ? "Couldn't generate content right now. Please try again."
                     : 'Something went wrong. Please try again.'}
                 </p>
