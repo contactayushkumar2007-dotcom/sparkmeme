@@ -36,19 +36,24 @@ input {
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes emberDriftOne {
-  0%, 100% { transform: translate3d(-3%, 0, 0) scale(1); }
-  50% { transform: translate3d(5%, 3%, 0) scale(1.08); }
+@keyframes emberDriftA {
+  0% { transform: translate3d(-6%, 3%, 0) scale(1); }
+  100% { transform: translate3d(7%, -4%, 0) scale(1.12); }
 }
 
-@keyframes emberDriftTwo {
-  0%, 100% { transform: translate3d(4%, -2%, 0) scale(1.05); }
-  50% { transform: translate3d(-5%, 4%, 0) scale(0.95); }
+@keyframes emberDriftB {
+  0% { transform: translate3d(5%, -3%, 0) scale(1.06); }
+  100% { transform: translate3d(-6%, 5%, 0) scale(0.94); }
 }
 
-@keyframes emberDriftThree {
-  0%, 100% { transform: translate3d(0, 3%, 0) scale(0.95); }
-  50% { transform: translate3d(3%, -4%, 0) scale(1.08); }
+@keyframes emberDriftC {
+  0% { transform: translate3d(0, 5%, 0) scale(0.92); }
+  100% { transform: translate3d(-7%, -5%, 0) scale(1.1); }
+}
+
+@keyframes emberPulse {
+  0%, 100% { opacity: var(--glow-o, 0.65); }
+  45% { opacity: calc(var(--glow-o, 0.65) + 0.16); }
 }
 
 @keyframes spinSpark {
@@ -70,40 +75,93 @@ input {
 .chat-shell::before,
 .chat-shell::after,
 .chat-ember {
-  position: absolute;
+  position: fixed;
   content: '';
   pointer-events: none;
   border-radius: 9999px;
   filter: blur(80px);
-  opacity: 0.13;
-  z-index: -1;
+  opacity: var(--glow-o, 0.65);
+  transition: opacity 400ms ease;
 }
 
 .chat-shell::before {
-  width: 24rem;
-  height: 20rem;
-  top: -10rem;
-  left: -6rem;
-  background: radial-gradient(circle, #ff6a2b 0%, #7a1d0a 58%, transparent 72%);
-  animation: emberDriftOne 24s ease-in-out infinite;
-}
-
-.chat-shell::after {
-  width: 28rem;
-  height: 18rem;
-  top: -7rem;
-  right: -10rem;
-  background: radial-gradient(circle, #ff9a4d 0%, #7a1d0a 52%, transparent 72%);
-  animation: emberDriftTwo 28s ease-in-out infinite;
+  --glow-o: 0.7;
+  width: 85vw;
+  height: 52vh;
+  top: -24vh;
+  left: -16vw;
+  z-index: -5;
+  background: radial-gradient(ellipse at center, #ff6a2b 0%, rgba(179, 39, 12, 0.55) 46%, transparent 72%);
+  animation: emberDriftA 14s ease-in-out infinite alternate;
 }
 
 .chat-ember {
-  width: 19rem;
-  height: 15rem;
-  top: 7rem;
-  left: 42%;
-  background: radial-gradient(circle, #ff6a2b 0%, #7a1d0a 54%, transparent 72%);
-  animation: emberDriftThree 26s ease-in-out infinite;
+  --glow-o: 0.6;
+  width: 72vw;
+  height: 46vh;
+  top: -16vh;
+  right: -18vw;
+  z-index: -4;
+  background: radial-gradient(ellipse at center, #ff9a4d 0%, rgba(179, 39, 12, 0.45) 48%, transparent 74%);
+  animation: emberDriftB 18s ease-in-out infinite alternate;
+}
+
+.chat-shell::after {
+  --glow-o: 0.75;
+  width: 90vw;
+  height: 42vh;
+  top: 6vh;
+  left: 8vw;
+  z-index: -3;
+  background: radial-gradient(ellipse at center, #b3270c 0%, rgba(122, 29, 10, 0.5) 52%, transparent 76%);
+  animation: emberDriftC 22s ease-in-out infinite alternate;
+}
+
+.chat-screen::before,
+.chat-screen::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chat-screen::before {
+  z-index: -2;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+.chat-screen::after {
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(11, 9, 8, 0) 0%, rgba(11, 9, 8, 0.25) 30%, rgba(11, 9, 8, 0.78) 44%, #0b0908 55%);
+}
+
+.chat-shell:has(.chat-result)::before {
+  animation: emberDriftA 14s ease-in-out infinite alternate, emberPulse 900ms ease-out 1;
+}
+
+.chat-shell:has(.chat-result) .chat-ember {
+  animation: emberDriftB 18s ease-in-out infinite alternate, emberPulse 900ms ease-out 1;
+}
+
+.chat-shell:has(.chat-result)::after {
+  animation: emberDriftC 22s ease-in-out infinite alternate, emberPulse 900ms ease-out 1;
+}
+
+.chat-shell:has(.chat-loading)::before {
+  --glow-o: 0.85;
+  animation-duration: 7s;
+}
+
+.chat-shell:has(.chat-loading) .chat-ember {
+  --glow-o: 0.78;
+  animation-duration: 9s;
+}
+
+.chat-shell:has(.chat-loading)::after {
+  --glow-o: 0.85;
+  animation-duration: 11s;
 }
 
 .chat-screen {
@@ -418,5 +476,14 @@ input {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .chat-shell::before,
+  .chat-shell::after,
+  .chat-ember {
+    animation-duration: 40s !important;
+    animation-iteration-count: infinite !important;
+    animation-timing-function: ease-in-out !important;
+    animation-direction: alternate !important;
   }
 }

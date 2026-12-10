@@ -7,29 +7,31 @@
 
 ## Brand personality & voice
 
-- Monochrome, minimal, confident aesthetic. UI copy is plain-language and lowercase-leaning (e.g., "Wrong email or password", "forgot password?").
+- Was strictly monochrome; now a warm ember glow sits atop the black base — dark, moody, but "alive" and organic, not flat/AI-looking. Plain-language, lowercase-leaning UI copy ("forgot password?").
 
 ## Visual design & UX direction
 
-- Strictly black-and-white palette: black background, thin white borders, rounded cards.
-- Typography: Inter Tight 800 for headings, heavy and tight tracking, lowercase styling.
-- Buttons: solid white with black text.
-- Auth page layout: SparkMeme smirking face logo above the form.
-- Patterns to prefer: inline error messages, loading spinners on submit buttons, show/hide password toggles, avatar circle with first letter of email + dropdown for account actions.
+- Base remains black with thin white borders, rounded cards, solid white buttons, Inter Tight 800 lowercase headings.
+- Ember aurora background (chat screen layers, in `src/index.css`): three large blurred blobs (ember #ff6a2b, amber #ff9a4d, deep red #b3270c), 70–90vw wide, blur(80px), opacity 0.55–0.75, confined to top ~45%; fade layer kills light by ~55% screen height.
+- Blob animation: transform-only keyframes (translate + scale), 14s / 18s / 22s, ease-in-out, infinite alternate, each drifting in a different direction.
+- State-reactive glow: `.generating` class brightens glow and speeds up animation; single soft pulse on result.
+- Film grain noise overlay (~3–4% opacity) to prevent gradient banding/flatness.
+- Performance rules: animate only `transform` and `opacity`; `prefers-reduced-motion` → slow 40s drift (not frozen).
+- Patterns to prefer: inline error messages, loading spinners on submit buttons, show/hide password toggles, avatar dropdown.
 
 ## Decisions, constraints & rationale
 
-- Supabase Auth is the auth provider; session persistence via `getSession` + `onAuthStateChange`; Supabase URL/anon key from `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`. Never hardcode keys.
-- Database: `public.profiles` table (id uuid PK referencing `auth.users`, email, created_at timestamptz), `handle_new_user` trigger on signup, RLS restricting select/update to owning user.
-- AI calls are server-side only: Netlify Function `netlify/functions/generate` reads `GEMINI_API_KEY` / `GROQ_API_KEY` from `process.env` (never `VITE_` variables). Gemini (flash + fallback model) for advice/personas/jokes; Groq for custom captions. Same models/prompts as the prior in-browser implementation.
-- The function requires `Authorization: Bearer <Supabase access token>`, verifies the user via Supabase, and returns 401 if unauthenticated; frontend sends the logged-in user's access token to `/.netlify/functions/generate`. All `VITE_GEMINI_API_KEY` / `VITE_GROQ_API_KEY` usages removed (including deploy workflow).
-- Old anonymous rate limits (5/day per visitor) were dropped in favor of auth-gating; per-user daily limits not re-implemented.
-- Lucide icons only (per `.bolt/prompt` global instructions); modules imported via `@/` alias.
-- Netlify config in `netlify.toml`.
+- Glow layers were moved from the outer shell to the chat screen so state classes (generating/result) scope cleanly; rest of UI untouched.
+- Supabase Auth (`getSession` + `onAuthStateChange`); env via `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`, never hardcoded.
+- DB: `public.profiles` table + `handle_new_user` trigger, RLS limited to owning user.
+- AI calls server-side only: Netlify Function `netlify/functions/generate` uses `GEMINI_API_KEY` (flash + fallback) for advice/personas/jokes, `GROQ_API_KEY` for custom captions; reads from `process.env` only. Requires `Authorization: Bearer <Supabase access token>`, 401 if unauthenticated.
+- Old anonymous rate limits dropped in favor of auth-gating; per-user daily limits not re-implemented.
+- Lucide icons only; `@/` path alias; Netlify config in `netlify.toml`.
 
 ## Open questions & assumptions
 
-- User must add `GEMINI_API_KEY` and `GROQ_API_KEY` in Netlify site settings; until then, affected generators show a "not configured" message.
-- Old rate limits removed — per-user daily limits may be requested later.
-- Sign-up/reset email flow not yet verified live in a browser.
-- Assumed email/password is the only auth method; no OAuth providers requested.
+- `GEMINI_API_KEY` and `GROQ_API_KEY` must be set in Netlify site settings; until then generators show a "not configured" message.
+- Per-user daily limits may be requested later.
+- Sign-up/reset email flow not yet verified live.
+- Assumed email/password is the only auth method; no OAuth requested.
+- Grain overlay opacity (3–4%) and blob timings not yet visually validated on real mobile devices.
