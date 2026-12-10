@@ -2,10 +2,10 @@ import { Trash2 } from 'lucide-react';
 import type { SavedItem, GeneratorType } from '../types';
 
 const TYPE_LABELS: Record<GeneratorType, string> = {
-  advice: 'Advice Slip',
-  persona: 'Profile Persona',
-  joke: 'Dad Joke',
-  custom: 'Custom',
+  'dark-jokes': 'Dark Joke',
+  'roast-me': 'Roast Me',
+  'twisted-advice': 'Twisted Advice',
+  'anti-dad-jokes': 'Anti-Dad Joke',
 };
 
 interface SavedViewProps {
@@ -58,7 +58,7 @@ export default function SavedView({ items, onRemove }: SavedViewProps) {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-3 mb-2">
                   <span className="text-xs font-medium text-black">
-                    {TYPE_LABELS[item.type]}
+                    {TYPE_LABELS[item.type] ?? 'Saved'}
                   </span>
                   <span className="text-xs text-gray-400">
                     {formatDate(item.createdAt)}

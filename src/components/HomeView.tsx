@@ -1,30 +1,30 @@
 import { useState, useCallback } from 'react';
-import { Sparkles, Lightbulb, Smile, PenLine } from 'lucide-react';
+import { Skull, Flame, Lightbulb, Smile } from 'lucide-react';
 import type { GeneratorType } from '../types';
 
 const GENERATORS: Record<
   GeneratorType,
-  { label: string; icon: typeof Sparkles; description: string }
+  { label: string; icon: typeof Skull; description: string }
 > = {
-  advice: {
-    label: 'Advice Slips',
+  'dark-jokes': {
+    label: 'Dark Jokes',
+    icon: Skull,
+    description: 'Short, sharp one-liners from the bleak side of life.',
+  },
+  'roast-me': {
+    label: 'Roast Me',
+    icon: Flame,
+    description: 'Name a topic and let the algorithm be unpleasant about it.',
+  },
+  'twisted-advice': {
+    label: 'Twisted Advice',
     icon: Lightbulb,
-    description: 'Wise, practical nuggets to spark your next post.',
+    description: 'Useful advice with a cynical little turn at the end.',
   },
-  persona: {
-    label: 'Profile Personas',
-    icon: Sparkles,
-    description: 'Detailed creator personas with tone, style, and best-for.',
-  },
-  joke: {
-    label: 'Dad Jokes',
+  'anti-dad-jokes': {
+    label: 'Anti-Dad Jokes',
     icon: Smile,
-    description: 'Groan-worthy one-liners to lighten your content.',
-  },
-  custom: {
-    label: 'Custom',
-    icon: PenLine,
-    description: 'Write your own prompt.',
+    description: 'Groan-worthy jokes that took a wrong turn somewhere.',
   },
 };
 
@@ -53,11 +53,11 @@ export default function HomeView({ onNavigate }: HomeViewProps) {
           SparkMeme
         </p>
         <h1 className="text-2xl sm:text-3xl font-medium leading-snug text-black">
-          Inspiration for content creators
+          dark humor for the terminally online
         </h1>
         <p className="mt-4 text-sm sm:text-base text-gray-500 leading-relaxed max-w-md mx-auto">
-          Generate advice slips, profile personas, and dad jokes to break
-          through creative block.
+          Generate sharp jokes, questionable advice, and roasts for life's little
+          disasters.
         </p>
       </div>
 

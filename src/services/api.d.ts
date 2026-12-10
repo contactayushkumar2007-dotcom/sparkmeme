@@ -1,21 +1,19 @@
-// Type declarations for the JS API service so TypeScript can infer return types.
+// Type declarations for the JavaScript API service.
 
-import type { PersonaResult } from '../types';
-
-export function fetchAdviceSlip(): Promise<string>;
-export function fetchDadJoke(): Promise<string>;
-export function fetchProfilePersona(): Promise<PersonaResult>;
+import type { GeneratorType, Intensity } from '../types';
 
 export class AuthError extends Error {}
 
 export class GenerationError extends Error {
-  debug: string;
+  debug?: string;
 }
 
-export interface CustomResult {
+export interface GenerateContentResult {
   text: string;
-  remaining: number | null;
 }
 
-export function generateCustom(format: string, prompt?: string | null): Promise<CustomResult>;
-export function getRemainingGenerations(): Promise<number>;
+export function generateContent(
+  type: GeneratorType,
+  intensity: Intensity,
+  prompt?: string | null
+): Promise<GenerateContentResult>;

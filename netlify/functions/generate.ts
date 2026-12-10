@@ -1,17 +1,10 @@
 // Netlify Function: generate
-//
-// Server-side AI generation for SparkMeme. No AI key ever reaches the browser:
-// GEMINI_API_KEY and GROQ_API_KEY are read from process.env on the server.
-//
-// Auth: requires `Authorization: Bearer <Supabase access token>`. The token is
-// verified against the Supabase auth endpoint; unauthenticated requests get 401.
-//
-// Models (same as the app uses today):
-// - Gemini: gemini-3.8-flash, with gemini-3.8-flash-lite fallback and
-//   retry-on-429/503 for the primary model.
-// - Groq: openai/gpt-oss-20b (OpenAI-compatible chat completions endpoint).
+// Server-side AI generation for SparkMeme. AI keys stay in process.env.
 
 import { createClient } from "@supabase/supabase-js";
+
+type GeneratorType = "dark-jokes" | "roast-me" | "twisted-advice" | "anti-dad-jokes";
+type Intensity = "dark" | "darker" | "pitch-black";
 
 type NetlifyHandler = (event: {
   httpMethod: string;
@@ -24,55 +17,78 @@ const json = (statusCode: number, payload: unknown) => ({
   body: JSON.stringify(payload),
 });
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-};
-
 const GEMINI_ENDPOINT =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
 const GEMINI_FALLBACK_ENDPOINT =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite:generateContent";
-
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODEL = "openai/gpt-oss-20b";
-
 const RETRYABLE_STATUS = new Set([429, 503]);
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 1000;
-
-const GEMINI_SYSTEM_INSTRUCTION =
-  "You write short, funny, original, family-friendly content for content creators. Reply with only the final text.";
-
 const MAX_PROMPT_LENGTH = 200;
+const MAX_OUTPUT_LENGTH = 280;
+
+const DARK_HUMOR_RULES = `
+Humor rules:
+- Write dark, absurd, cynical humor about life, school, work, money, relationships, tech, and death as a concept.
+- Never demean people for race, religion, gender, sexuality, disability, or nationality.
+- Never write sexual content, encourage self-harm, or joke about real private individuals.
+- Keep the output short, punchy, original, shareable, and under 280 characters.
+- Reply with only the final text. Do not add quotes, markdown, labels, or commentary.
+`.trim();
+
+const INTENSITY_TONES: Record<Intensity, string> = {
+  dark: "Keep it lightly morbid and accessible, with a sharp but playful edge.",
+  darker: "Make it noticeably bleaker and more cynical, while staying absurd and non-graphic.",
+  "pitch-black": "Go as dark and bleak as possible through absurdity and existential wit, without becoming graphic or unsafe.",
+};
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const geminiApiKey = process.env.GEMINI_API_KEY;
 const groqApiKey = process.env.GROQ_API_KEY;
 
 const supabaseAdmin = supabaseUrl
-  ? createClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || "", {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
+  ? createClient(
+      supabaseUrl,
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || "",
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    )
   : null;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function verifyUser(authHeader: string | undefined): Promise<{ id: string; email?: string } | null> {
+async function verifyUser(
+  authHeader: string | undefined
+): Promise<{ id: string } | null> {
   if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
   const token = authHeader.slice("Bearer ".length).trim();
   if (!token || !supabaseAdmin) return null;
 
   const { data, error } = await supabaseAdmin.auth.getUser(token);
   if (error || !data?.user) return null;
-  return { id: data.user.id, email: data.user.email };
+  return { id: data.user.id };
+}
+
+function buildPrompt(
+  type: GeneratorType,
+  intensity: Intensity,
+  prompt: string | null
+): string {
+  const subject = prompt ? `Subject: ${prompt}` : "Subject: surprise me";
+  const requests: Record<GeneratorType, string> = {
+    "dark-jokes": "Write one short, sharp dark-humor one-liner that is morbid or absurd.",
+    "roast-me": "Write one short, clever roast of the provided topic or name. Roast the idea, situation, or generic archetype rather than attacking protected traits or a real private person. If the input appears to identify a private person, do not target that person.",
+    "twisted-advice": "Write one short advice slip that starts useful and ends with a dark, cynical twist.",
+    "anti-dad-jokes": "Write one short, groan-worthy dad-joke-style one-liner with a dark turn.",
+  };
+
+  return `${requests[type]}\n${subject}\nIntensity: ${INTENSITY_TONES[intensity]}\n\n${DARK_HUMOR_RULES}`;
 }
 
 interface GeminiOptions {
-  systemInstruction: string;
   userText: string;
   label: string;
 }
@@ -85,7 +101,7 @@ async function callGeminiOnce(endpoint: string, opts: GeminiOptions): Promise<st
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      system_instruction: { parts: [{ text: opts.systemInstruction }] },
+      system_instruction: { parts: [{ text: DARK_HUMOR_RULES }] },
       contents: [{ role: "user", parts: [{ text: opts.userText }] }],
     }),
   });
@@ -93,29 +109,28 @@ async function callGeminiOnce(endpoint: string, opts: GeminiOptions): Promise<st
   if (!res.ok) {
     const errBody = await res.text().catch(() => "unreadable");
     console.error(`[${opts.label}] Gemini API status ${res.status}:`, errBody);
-    const err = new Error(`Gemini API error (${res.status})`) as Error & { geminiStatus?: number };
-    err.geminiStatus = res.status;
-    throw err;
+    const error = new Error(`Gemini API error (${res.status})`) as Error & {
+      geminiStatus?: number;
+    };
+    error.geminiStatus = res.status;
+    throw error;
   }
 
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
-    console.error(`[${opts.label}] Gemini returned no content`);
-    throw new Error("Gemini returned no content.");
-  }
+  if (!text) throw new Error("Gemini returned no content.");
   return String(text).trim();
 }
 
 async function callGemini(opts: GeminiOptions): Promise<string> {
-  let lastErr: unknown;
+  let lastError: unknown;
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
     try {
       return await callGeminiOnce(GEMINI_ENDPOINT, opts);
-    } catch (err) {
-      lastErr = err;
-      const status = (err as { geminiStatus?: number }).geminiStatus;
+    } catch (error) {
+      lastError = error;
+      const status = (error as { geminiStatus?: number }).geminiStatus;
       if (!status || !RETRYABLE_STATUS.has(status) || attempt === MAX_RETRIES) break;
       await sleep(RETRY_DELAY_MS);
     }
@@ -123,9 +138,9 @@ async function callGemini(opts: GeminiOptions): Promise<string> {
 
   try {
     return await callGeminiOnce(GEMINI_FALLBACK_ENDPOINT, opts);
-  } catch (fallbackErr) {
+  } catch {
     console.error("[fallback] Gemini fallback failed");
-    throw lastErr;
+    throw lastError;
   }
 }
 
@@ -144,8 +159,8 @@ async function callGroq(userText: string): Promise<string> {
   });
 
   if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    console.error(`[groq] Groq API status ${res.status}:`, errText);
+    const errorText = await res.text().catch(() => "");
+    console.error(`[groq] Groq API status ${res.status}:`, errorText);
     throw new Error(`Groq API error (${res.status})`);
   }
 
@@ -155,10 +170,12 @@ async function callGroq(userText: string): Promise<string> {
   return text;
 }
 
+function limitOutput(text: string): string {
+  return text.trim().slice(0, MAX_OUTPUT_LENGTH);
+}
+
 const handler: NetlifyHandler = async (event) => {
-  if (event.httpMethod === "OPTIONS") {
-    return { statusCode: 200, body: "" };
-  }
+  if (event.httpMethod === "OPTIONS") return { statusCode: 200, body: "" };
   if (event.httpMethod !== "POST") {
     return json(405, { error: "method_not_allowed", message: "Use POST." });
   }
@@ -169,68 +186,81 @@ const handler: NetlifyHandler = async (event) => {
       return json(401, { error: "unauthorized", message: "Log in to generate." });
     }
 
-    let body: { type?: string; format?: string; prompt?: string | null };
+    let body: {
+      type?: string;
+      intensity?: string;
+      prompt?: string | null;
+    };
     try {
       body = JSON.parse(event.body || "{}");
     } catch {
       return json(400, { error: "invalid_body", message: "Invalid JSON body." });
     }
 
-    const type = body.type ?? "custom";
-    const prompt = typeof body.prompt === "string" ? body.prompt : null;
-    const format = typeof body.format === "string" ? body.format : "Short post";
+    const allowedTypes: GeneratorType[] = [
+      "dark-jokes",
+      "roast-me",
+      "twisted-advice",
+      "anti-dad-jokes",
+    ];
+    const allowedIntensities: Intensity[] = ["dark", "darker", "pitch-black"];
+    const type = allowedTypes.includes(body.type as GeneratorType)
+      ? (body.type as GeneratorType)
+      : null;
+    const intensity = allowedIntensities.includes(body.intensity as Intensity)
+      ? (body.intensity as Intensity)
+      : "dark";
+    const prompt = typeof body.prompt === "string" ? body.prompt.trim() : null;
 
+    if (!type) {
+      return json(400, { error: "invalid_type", message: "Choose a valid generator." });
+    }
     if (prompt && prompt.length > MAX_PROMPT_LENGTH) {
       return json(400, {
         error: "invalid_prompt",
         message: `Prompt must be ${MAX_PROMPT_LENGTH} characters or fewer (got ${prompt.length}).`,
       });
     }
+    if (type === "roast-me" && !prompt) {
+      return json(400, {
+        error: "missing_prompt",
+        message: "Give the roast generator a topic or name.",
+      });
+    }
 
+    const userText = buildPrompt(type, intensity, prompt);
+    const usesGroq = type === "roast-me";
     let text: string;
 
-    if (type === "persona" || type === "advice" || type === "joke") {
-      // Gemini: same model + fallback chain the app uses today.
-      const prompts: Record<string, string> = {
-        persona: `Write a short, funny, original profile persona for a content creator (name, age, location, bio, content style, tone, best-for). ${prompt ? `About: ${prompt}` : ""}`.trim(),
-        advice: `Write one short, wise, practical piece of advice for a content creator. ${prompt ? `About: ${prompt}` : ""}`.trim(),
-        joke: `Write one short, family-friendly dad joke. ${prompt ? `About: ${prompt}` : ""}`.trim(),
-      };
-      const userText = prompts[type] ?? prompts.custom;
-
-      if (!geminiApiKey) {
-        return json(500, {
-          error: "config",
-          message: "AI is not configured on the server. Add GEMINI_API_KEY.",
-        });
-      }
-
-      text = await callGemini({
-        systemInstruction: GEMINI_SYSTEM_INSTRUCTION,
-        userText,
-        label: type,
-      });
-    } else {
-      // Custom generation: Groq, same model and prompt style as today.
+    if (usesGroq) {
       if (!groqApiKey) {
         return json(500, {
           error: "config",
           message: "AI is not configured on the server. Add GROQ_API_KEY.",
         });
       }
-
-      const userText = `You are a viral meme caption generator.
-Generate a short, funny meme punchline or caption based on the user request.
-Format: ${format || "joke"}
-User prompt: ${prompt || "random internet humor"}
-Rules: Respond ONLY with the punchline text. Do not add quotes, markdown, or commentary.`;
-
-      text = await callGroq(userText);
+      text = await callGroq(`${userText}\n\n${DARK_HUMOR_RULES}`);
+    } else {
+      if (!geminiApiKey) {
+        return json(500, {
+          error: "config",
+          message: "AI is not configured on the server. Add GEMINI_API_KEY.",
+        });
+      }
+      text = await callGemini({ userText, label: type });
     }
 
-    return json(200, { text });
-  } catch (err) {
-    console.error("[generate] Unhandled error:", err);
+    const output = limitOutput(text);
+    if (!output) {
+      return json(502, {
+        error: "ai_failed",
+        message: "Couldn't generate content right now. Please try again.",
+      });
+    }
+
+    return json(200, { text: output });
+  } catch (error) {
+    console.error("[generate] Unhandled error:", error);
     return json(502, {
       error: "ai_failed",
       message: "Couldn't generate content right now. Please try again.",

@@ -1,33 +1,32 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { ArrowLeft, Copy, Save, RefreshCw, Check, Loader2, AlertCircle } from 'lucide-react';
-import type { GeneratorType, PersonaResult, SavedItem, CustomFormat } from '../types';
+import type { GeneratorType, Intensity, SavedItem } from '../types';
 import {
-  fetchAdviceSlip,
-  fetchProfilePersona,
-  fetchDadJoke,
-  generateCustom,
-  getRemainingGenerations,
   AuthError,
   GenerationError,
+  generateContent,
 } from '../services/api.js';
 
 const TITLES: Record<GeneratorType, string> = {
-  advice: 'Advice Slips',
-  persona: 'Profile Personas',
-  joke: 'Dad Jokes',
-  custom: 'Custom',
+  'dark-jokes': 'Dark Jokes',
+  'roast-me': 'Roast Me',
+  'twisted-advice': 'Twisted Advice',
+  'anti-dad-jokes': 'Anti-Dad Jokes',
 };
 
 const SUBTITLES: Record<GeneratorType, string> = {
-  advice: 'Wise, practical nuggets to spark your next post.',
-  persona: 'Detailed creator personas with tone, style, and best-for.',
-  joke: 'Groan-worthy one-liners to lighten your content.',
-  custom: 'Write your own prompt and let AI generate content.',
+  'dark-jokes': 'Short, sharp one-liners from the bleak side of life.',
+  'roast-me': 'Give us a topic or name. We will try not to make it personal.',
+  'twisted-advice': 'Advice slips with a cynical little turn at the end.',
+  'anti-dad-jokes': 'Groan-worthy jokes that took a wrong turn somewhere.',
 };
 
-const FORMATS: CustomFormat[] = ['Joke', 'Meme caption', 'Short post'];
+const INTENSITIES: { value: Intensity; label: string }[] = [
+  { value: 'dark', label: 'dark' },
+  { value: 'darker', label: 'darker' },
+  { value: 'pitch-black', label: 'pitch black' },
+];
 
-const MAX_GENERATIONS = 5;
 const MAX_PROMPT_LENGTH = 200;
 
 interface GeneratorViewProps {
@@ -37,158 +36,84 @@ interface GeneratorViewProps {
 }
 
 export default function GeneratorView({ type, onBack, onSave }: GeneratorViewProps) {
-  const [result, setResult] = useState<string | PersonaResult | null>(null);
+  const [result, setResult] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
-  const [errorWithRetry, setErrorWithRetry] = useState(false);
-  const [limitReached, setLimitReached] = useState(false);
-  const [limitMessage, setLimitMessage] = useState('');
-  const [remaining, setRemaining] = useState<number>(MAX_GENERATIONS);
   const [authError, setAuthError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const [copied, setCopied] = useState(false);
-  const [debugInfo, setDebugInfo] = useState('');
   const [saved, setSaved] = useState(false);
-  const [persona, setPersona] = useState<PersonaResult | null>(null);
-
-  // Custom generator state
   const [prompt, setPrompt] = useState('');
-  const [format, setFormat] = useState<CustomFormat>('Joke');
+  const [intensity, setIntensity] = useState<Intensity>('dark');
 
-  const isCustom = type === 'custom';
-
-  // Fetch remaining generations on mount (custom only)
-  useEffect(() => {
-    if (!isCustom) return;
-    let cancelled = false;
-    getRemainingGenerations().then((count) => {
-      if (cancelled) return;
-      setRemaining(count);
-      if (count <= 0) {
-        setLimitReached(true);
-        setLimitMessage("You've reached today's free limit. Come back tomorrow.");
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isCustom]);
+  const requiresPrompt = type === 'roast-me';
 
   const generate = useCallback(async () => {
-    if (limitReached) return;
+    if (requiresPrompt && !prompt.trim()) return;
+
     setLoading(true);
     setError(false);
-    setErrorWithRetry(false);
     setAuthError(false);
+    setErrorMessage('');
     setCopied(false);
     setSaved(false);
-    setPersona(null);
     setResult(null);
-    setDebugInfo('');
 
-    if (isCustom) {
-      try {
-        const custom = await generateCustom(format, prompt || null);
-        if (custom.remaining !== null) {
-          setRemaining(custom.remaining);
-          if (custom.remaining <= 0) {
-            setLimitReached(true);
-            setLimitMessage(
-              "You've reached today's free limit. Come back tomorrow."
-            );
-          }
-        }
-        setResult(custom.text);
-      } catch (err) {
-        if (err instanceof AuthError) {
-          setAuthError(true);
-        } else {
-          setError(true);
-          if (err instanceof GenerationError && err.debug) {
-            setDebugInfo(err.debug);
-          }
-        }
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
-
-    // Non-custom generators: direct public APIs, no limits
     try {
-      if (type === 'advice') {
-        const text = await fetchAdviceSlip();
-        if (!text) throw new Error('No result');
-        setResult(text);
-      } else if (type === 'persona') {
-        const p = await fetchProfilePersona();
-        if (!p) throw new Error('No result');
-        setPersona(p);
-        setResult(p.name);
+      const generated = await generateContent(type, intensity, prompt.trim() || null);
+      setResult(generated.text);
+    } catch (err) {
+      if (err instanceof AuthError) {
+        setError(true);
+        setAuthError(true);
+        setErrorMessage(err.message);
       } else {
-        const text = await fetchDadJoke();
-        if (!text) throw new Error('No result');
-        setResult(text);
+        setError(true);
+        setErrorMessage(
+          err instanceof GenerationError
+            ? err.message
+            : "Couldn't generate content right now. Please try again."
+        );
       }
-    } catch {
-      setError(true);
     } finally {
       setLoading(false);
     }
-  }, [type, isCustom, format, prompt, limitReached]);
-
-  const getDisplayText = useCallback((): string => {
-    if (type === 'persona' && persona) {
-      const parts = [
-        persona.name,
-        persona.age ? `Age: ${persona.age}` : null,
-        persona.location ? `Location: ${persona.location}` : null,
-        persona.bio,
-        `Style: ${persona.contentStyle}`,
-        `Tone: ${persona.tone}`,
-        `Best for: ${persona.bestFor}`,
-      ].filter(Boolean);
-      return parts.join('\n');
-    }
-    return result as string;
-  }, [type, persona, result]);
+  }, [type, intensity, prompt, requiresPrompt]);
 
   const handleCopy = useCallback(async () => {
-    const text = getDisplayText();
+    if (!result) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(result);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // clipboard may be unavailable; silently ignore
     }
-  }, [getDisplayText]);
+  }, [result]);
 
   const handleSave = useCallback(() => {
-    const text = getDisplayText();
-    if (!text) return;
+    if (!result) return;
     onSave({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       type,
-      text,
+      text: result,
       createdAt: Date.now(),
     });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
-  }, [getDisplayText, type, onSave]);
+  }, [result, type, onSave]);
 
   const handleRegenerate = useCallback(() => {
     generate();
   }, [generate]);
 
-  const handleBack = useCallback(() => onBack(), [onBack]);
-
-  const generateDisabled = loading || limitReached || (isCustom && !prompt.trim());
+  const generateDisabled = loading || (requiresPrompt && !prompt.trim());
 
   return (
     <div className="px-4 sm:px-8">
       <div className="max-w-2xl mx-auto pt-8 sm:pt-12">
         <button
-          onClick={handleBack}
+          onClick={onBack}
           className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-black transition-colors duration-150 mb-8"
         >
           <ArrowLeft size={14} strokeWidth={1.5} />
@@ -200,8 +125,7 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
           <p className="text-xs text-gray-500 mt-1">{SUBTITLES[type]}</p>
         </div>
 
-        {/* Custom generator: prompt input + format tabs */}
-        {isCustom && (
+        {requiresPrompt && (
           <div className="mb-8">
             <input
               type="text"
@@ -210,32 +134,36 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !generateDisabled) generate();
               }}
-              placeholder="e.g. a joke about a tree"
+              placeholder="e.g. my group project"
               maxLength={MAX_PROMPT_LENGTH}
               className="w-full px-4 py-2.5 text-sm border border-gray-200 rounded text-black placeholder:text-gray-300 focus:outline-none focus:border-black transition-colors duration-150"
             />
-            <div className="flex items-center justify-between mt-2">
-              <div className="flex gap-4">
-                {FORMATS.map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => setFormat(f)}
-                    className={`text-xs transition-colors duration-150 ${
-                      format === f
-                        ? 'text-black font-medium'
-                        : 'text-gray-400 hover:text-black'
-                    }`}
-                  >
-                    {f}
-                  </button>
-                ))}
-              </div>
+            <div className="flex justify-end mt-2">
               <span className="text-xs text-gray-300">
                 {prompt.length}/{MAX_PROMPT_LENGTH}
               </span>
             </div>
           </div>
         )}
+
+        <div className="mb-8">
+          <p className="text-xs text-gray-400 mb-2">Intensity</p>
+          <div className="flex gap-2">
+            {INTENSITIES.map((option) => (
+              <button
+                key={option.value}
+                onClick={() => setIntensity(option.value)}
+                className={`px-3 py-1.5 text-xs rounded-full border transition-colors duration-150 ${
+                  intensity === option.value
+                    ? 'border-black bg-black text-white'
+                    : 'border-gray-200 text-gray-500 hover:border-black hover:text-black'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="mb-10">
           <button
@@ -252,17 +180,8 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
               'Generate'
             )}
           </button>
-
-          {isCustom && (
-            <p className="text-xs text-gray-400 mt-3">
-              {limitReached
-                ? limitMessage
-                : `${remaining} of ${MAX_GENERATIONS} free generations left today`}
-            </p>
-          )}
         </div>
 
-        {/* Result area */}
         <div className="min-h-[200px]">
           {loading && (
             <div className="border border-gray-200 rounded p-8 flex items-center justify-center gap-2">
@@ -280,18 +199,11 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
               <div className="flex items-center justify-center gap-2 mb-3">
                 <AlertCircle size={16} strokeWidth={1.5} className="text-gray-400" />
                 <p className="text-sm text-gray-500">
-                  {isCustom && authError
+                  {authError
                     ? 'You need to log in to generate. Log in and try again.'
-                    : isCustom
-                    ? "Couldn't generate content right now. Please try again."
-                    : 'Something went wrong. Please try again.'}
+                    : errorMessage || "Couldn't generate content right now. Please try again."}
                 </p>
               </div>
-              {isCustom && debugInfo && (
-                <p className="text-xs text-gray-400 mt-1 mb-3 break-words font-mono">
-                  {debugInfo}
-                </p>
-              )}
               <button
                 onClick={handleRegenerate}
                 className="text-xs text-black underline underline-offset-2 hover:opacity-70 transition-opacity"
@@ -301,71 +213,25 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
             </div>
           )}
 
-          {!loading && !error && !result && !persona && !(isCustom && limitReached) && (
+          {!loading && !error && !result && (
             <div className="border border-dashed border-gray-200 rounded p-10 text-center">
               <p className="text-sm text-gray-400">
-                {isCustom
-                  ? 'Enter a prompt and press Generate.'
+                {requiresPrompt
+                  ? 'Enter a topic and press Generate.'
                   : 'Press Generate to get a result.'}
               </p>
             </div>
           )}
 
-          {!loading && type === 'persona' && persona && (
-            <div className="border border-gray-200 rounded p-6 animate-fade-in">
-              <div className="flex items-start gap-5">
-                {persona.photo && (
-                  <img
-                    src={persona.photo}
-                    alt={persona.name}
-                    className="w-20 h-20 rounded object-cover border border-gray-200 flex-shrink-0 grayscale"
-                  />
-                )}
-                <div className="min-w-0">
-                  <div className="text-base font-medium text-black">
-                    {persona.name}
-                  </div>
-                  {(persona.age || persona.location) && (
-                    <div className="text-xs text-gray-400 mt-1">
-                      {[
-                        persona.age ? `Age ${persona.age}` : null,
-                        persona.location,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <p className="text-sm text-gray-700 leading-relaxed mt-4 mb-5">
-                {persona.bio}
-              </p>
-              <dl className="space-y-3 text-xs">
-                <div className="flex gap-2">
-                  <dt className="text-gray-400 flex-shrink-0 w-16">Style</dt>
-                  <dd className="text-gray-700">{persona.contentStyle}</dd>
-                </div>
-                <div className="flex gap-2">
-                  <dt className="text-gray-400 flex-shrink-0 w-16">Tone</dt>
-                  <dd className="text-gray-700">{persona.tone}</dd>
-                </div>
-                <div className="flex gap-2">
-                  <dt className="text-gray-400 flex-shrink-0 w-16">Best for</dt>
-                  <dd className="text-gray-700">{persona.bestFor}</dd>
-                </div>
-              </dl>
-            </div>
-          )}
-
-          {!loading && type !== 'persona' && typeof result === 'string' && result && (
+          {!loading && result && (
             <div className="border border-gray-200 rounded p-8 animate-fade-in">
-              <p className="text-base text-black leading-relaxed whitespace-pre-line">{result}</p>
+              <p className="text-base text-black leading-relaxed whitespace-pre-line">
+                {result}
+              </p>
             </div>
           )}
 
-          {/* Result actions */}
-          {!loading && (result || persona) && (
+          {!loading && result && (
             <div className="flex items-center gap-5 mt-5">
               <button
                 onClick={handleCopy}
@@ -393,8 +259,7 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
 
               <button
                 onClick={handleRegenerate}
-                disabled={limitReached}
-                className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-black transition-colors duration-150 disabled:opacity-30"
+                className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-black transition-colors duration-150"
               >
                 <RefreshCw size={13} strokeWidth={1.5} />
                 Regenerate
