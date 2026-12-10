@@ -1,30 +1,44 @@
 import { useState, useCallback } from 'react';
-import { ArrowLeft, Copy, Save, RefreshCw, Check, Loader2, AlertCircle } from 'lucide-react';
-import type { GeneratorType, Intensity, SavedItem } from '../types';
 import {
-  AuthError,
-  GenerationError,
-  generateContent,
-} from '../services/api.js';
+  ArrowLeft,
+  Check,
+  Copy,
+  RefreshCw,
+  Save,
+  Send,
+  Share2,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import type { GeneratorType, Intensity, SavedItem } from '../types';
+import { useAuth } from '../contexts/AuthContext';
+import { AuthError, GenerationError, generateContent } from '../services/api.js';
 
-const TITLES: Record<GeneratorType, string> = {
-  'dark-jokes': 'Dark Jokes',
-  'roast-me': 'Roast Me',
-  'twisted-advice': 'Twisted Advice',
-  'anti-dad-jokes': 'Anti-Dad Jokes',
+const PLACEHOLDERS: Record<GeneratorType, string> = {
+  'dark-jokes': 'a topic... mondays, my ex, student loans',
+  'roast-me': 'who or what are we roasting?',
+  'twisted-advice': 'a problem... rent, deadlines, adulthood',
+  'anti-dad-jokes': 'a topic... meetings, taxes, modern life',
 };
 
-const SUBTITLES: Record<GeneratorType, string> = {
-  'dark-jokes': 'Short, sharp one-liners from the bleak side of life.',
-  'roast-me': 'Give us a topic or name. We will try not to make it personal.',
-  'twisted-advice': 'Advice slips with a cynical little turn at the end.',
-  'anti-dad-jokes': 'Groan-worthy jokes that took a wrong turn somewhere.',
-};
+const MODES: { value: GeneratorType; label: string }[] = [
+  { value: 'dark-jokes', label: 'dark jokes' },
+  { value: 'roast-me', label: 'roast me' },
+  { value: 'twisted-advice', label: 'twisted advice' },
+  { value: 'anti-dad-jokes', label: 'anti-dad jokes' },
+];
 
-const INTENSITIES: { value: Intensity; label: string }[] = [
-  { value: 'dark', label: 'dark' },
-  { value: 'darker', label: 'darker' },
-  { value: 'pitch-black', label: 'pitch black' },
+const INTENSITIES: { value: Intensity; label: string; description: string }[] = [
+  { value: 'dark', label: 'dark', description: 'lightly morbid and playful' },
+  { value: 'darker', label: 'darker', description: 'bleak, cynical, and sharper' },
+  { value: 'pitch-black', label: 'pitch black', description: 'existential wit at full power' },
+];
+
+const LOADING_MESSAGES = [
+  'consulting the void',
+  'making it worse',
+  'finding the bright side',
+  'deleting the bright side',
 ];
 
 const MAX_PROMPT_LENGTH = 200;
@@ -33,25 +47,54 @@ interface GeneratorViewProps {
   type: GeneratorType;
   onBack: () => void;
   onSave: (item: SavedItem) => void;
+  onRequireAuth?: () => void;
+  showBack?: boolean;
 }
 
-export default function GeneratorView({ type, onBack, onSave }: GeneratorViewProps) {
+export default function GeneratorView({
+  type,
+  onBack,
+  onSave,
+  onRequireAuth,
+  showBack = true,
+}: GeneratorViewProps) {
+  const { user } = useAuth();
+  const [activeType, setActiveType] = useState<GeneratorType>(type);
+  const [intensity, setIntensity] = useState<Intensity>('dark');
+  const [prompt, setPrompt] = useState('');
   const [result, setResult] = useState<string | null>(null);
+  const [resultPrompt, setResultPrompt] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState(LOADING_MESSAGES[0]);
   const [error, setError] = useState(false);
   const [authError, setAuthError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [prompt, setPrompt] = useState('');
-  const [intensity, setIntensity] = useState<Intensity>('dark');
+  const [showIntensity, setShowIntensity] = useState(false);
 
-  const requiresPrompt = type === 'roast-me';
+  const requiresPrompt = activeType === 'roast-me';
+
+  const selectMode = useCallback((nextType: GeneratorType) => {
+    setActiveType(nextType);
+    setResult(null);
+    setPrompt('');
+    setError(false);
+    setAuthError(false);
+    setErrorMessage('');
+  }, []);
 
   const generate = useCallback(async () => {
+    if (!user) {
+      onRequireAuth?.();
+      return;
+    }
     if (requiresPrompt && !prompt.trim()) return;
 
     setLoading(true);
+    setLoadingMessage(
+      LOADING_MESSAGES[Math.floor(Math.random() * LOADING_MESSAGES.length)]
+    );
     setError(false);
     setAuthError(false);
     setErrorMessage('');
@@ -60,15 +103,19 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
     setResult(null);
 
     try {
-      const generated = await generateContent(type, intensity, prompt.trim() || null);
+      const generated = await generateContent(
+        activeType,
+        intensity,
+        prompt.trim() || null
+      );
       setResult(generated.text);
+      setResultPrompt(prompt.trim() || 'random prompt');
     } catch (err) {
+      setError(true);
       if (err instanceof AuthError) {
-        setError(true);
         setAuthError(true);
         setErrorMessage(err.message);
       } else {
-        setError(true);
         setErrorMessage(
           err instanceof GenerationError
             ? err.message
@@ -78,7 +125,7 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
     } finally {
       setLoading(false);
     }
-  }, [type, intensity, prompt, requiresPrompt]);
+  }, [activeType, intensity, onRequireAuth, prompt, requiresPrompt, user]);
 
   const handleCopy = useCallback(async () => {
     if (!result) return;
@@ -95,179 +142,163 @@ export default function GeneratorView({ type, onBack, onSave }: GeneratorViewPro
     if (!result) return;
     onSave({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      type,
+      type: activeType,
       text: result,
       createdAt: Date.now(),
     });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
-  }, [result, type, onSave]);
-
-  const handleRegenerate = useCallback(() => {
-    generate();
-  }, [generate]);
+  }, [activeType, onSave, result]);
 
   const generateDisabled = loading || (requiresPrompt && !prompt.trim());
 
   return (
-    <div className="px-4 sm:px-8">
-      <div className="max-w-2xl mx-auto pt-8 sm:pt-12">
-        <button
-          onClick={onBack}
-          className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-black transition-colors duration-150 mb-8"
-        >
-          <ArrowLeft size={14} strokeWidth={1.5} />
-          Back
-        </button>
+    <div className="chat-screen">
+      <div className="chat-content">
+        {showBack && (
+          <button
+            onClick={onBack}
+            className="chat-back"
+            aria-label="Back"
+          >
+            <ArrowLeft size={15} strokeWidth={1.5} />
+            Back
+          </button>
+        )}
 
-        <div className="mb-10">
-          <h2 className="text-xl font-medium text-black">{TITLES[type]}</h2>
-          <p className="text-xs text-gray-500 mt-1">{SUBTITLES[type]}</p>
-        </div>
+        <section className="chat-hero">
+          <p className="chat-eyebrow">sparkmeme</p>
+          <h1>dark humor, on demand.</h1>
+          <p>for the moments when a normal response would be too healthy.</p>
+        </section>
 
-        {requiresPrompt && (
-          <div className="mb-8">
-            <input
-              type="text"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value.slice(0, MAX_PROMPT_LENGTH))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !generateDisabled) generate();
-              }}
-              placeholder="e.g. my group project"
-              maxLength={MAX_PROMPT_LENGTH}
-              className="w-full px-4 py-2.5 text-sm border border-gray-200 rounded text-black placeholder:text-gray-300 focus:outline-none focus:border-black transition-colors duration-150"
-            />
-            <div className="flex justify-end mt-2">
-              <span className="text-xs text-gray-300">
-                {prompt.length}/{MAX_PROMPT_LENGTH}
-              </span>
+        {result && (
+          <section className="chat-result animate-fade-in">
+            <p className="chat-user-prompt">{resultPrompt}</p>
+            <div className="chat-result-card">
+              <p>{result}</p>
             </div>
+            <div className="chat-actions">
+              <button onClick={handleCopy}>
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+                {copied ? 'copied' : 'copy'}
+              </button>
+              <button onClick={handleSave}>
+                {saved ? <Check size={14} /> : <Save size={14} />}
+                {saved ? 'saved' : 'save'}
+              </button>
+              <button onClick={generate} disabled={loading}>
+                <RefreshCw size={14} />
+                regenerate
+              </button>
+              <button type="button" className="chat-share-placeholder">
+                <Share2 size={14} />
+                share
+              </button>
+            </div>
+          </section>
+        )}
+
+        {loading && (
+          <div className="chat-loading animate-fade-in">
+            <Sparkles size={16} className="chat-loading-spark" />
+            <span>{loadingMessage}</span>
           </div>
         )}
 
-        <div className="mb-8">
-          <p className="text-xs text-gray-400 mb-2">Intensity</p>
-          <div className="flex gap-2">
-            {INTENSITIES.map((option) => (
-              <button
-                key={option.value}
-                onClick={() => setIntensity(option.value)}
-                className={`px-3 py-1.5 text-xs rounded-full border transition-colors duration-150 ${
-                  intensity === option.value
-                    ? 'border-black bg-black text-white'
-                    : 'border-gray-200 text-gray-500 hover:border-black hover:text-black'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
+        {!loading && error && (
+          <div className="chat-error animate-fade-in">
+            <p>
+              {authError
+                ? 'log in to generate. the void requires an account.'
+                : errorMessage || "couldn't generate anything useful."}
+            </p>
+            <button onClick={generate}>try again</button>
           </div>
+        )}
+      </div>
+
+      <div className="chat-controls">
+        <div className="chat-mode-row" role="tablist" aria-label="Generator modes">
+          {MODES.map((mode) => (
+            <button
+              key={mode.value}
+              role="tab"
+              aria-selected={activeType === mode.value}
+              onClick={() => selectMode(mode.value)}
+              className={activeType === mode.value ? 'selected' : ''}
+            >
+              {mode.label}
+            </button>
+          ))}
         </div>
 
-        <div className="mb-10">
+        <div className="chat-prompt-bar">
           <button
+            className="chat-intensity-pill"
+            onClick={() => setShowIntensity(true)}
+            aria-label={`Intensity: ${intensity}`}
+          >
+            {intensity}
+          </button>
+          <input
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value.slice(0, MAX_PROMPT_LENGTH))}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !generateDisabled) generate();
+            }}
+            placeholder={PLACEHOLDERS[activeType]}
+            maxLength={MAX_PROMPT_LENGTH}
+            aria-label={PLACEHOLDERS[activeType]}
+          />
+          <button
+            className="chat-send"
             onClick={generate}
             disabled={generateDisabled}
-            className="px-5 py-2 text-sm font-medium border border-black rounded text-black bg-white hover:bg-black hover:text-white transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+            aria-label="Send prompt"
           >
-            {loading ? (
-              <span className="flex items-center gap-2">
-                <Loader2 size={14} strokeWidth={1.5} className="animate-spin" />
-                Generating…
-              </span>
-            ) : (
-              'Generate'
-            )}
+            <Send size={16} strokeWidth={1.8} />
           </button>
         </div>
-
-        <div className="min-h-[200px]">
-          {loading && (
-            <div className="border border-gray-200 rounded p-8 flex items-center justify-center gap-2">
-              <Loader2
-                size={16}
-                strokeWidth={1.5}
-                className="animate-spin text-gray-400"
-              />
-              <span className="text-sm text-gray-400">Generating…</span>
-            </div>
-          )}
-
-          {!loading && error && (
-            <div className="border border-gray-200 rounded p-8 text-center animate-fade-in">
-              <div className="flex items-center justify-center gap-2 mb-3">
-                <AlertCircle size={16} strokeWidth={1.5} className="text-gray-400" />
-                <p className="text-sm text-gray-500">
-                  {authError
-                    ? 'You need to log in to generate. Log in and try again.'
-                    : errorMessage || "Couldn't generate content right now. Please try again."}
-                </p>
-              </div>
-              <button
-                onClick={handleRegenerate}
-                className="text-xs text-black underline underline-offset-2 hover:opacity-70 transition-opacity"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {!loading && !error && !result && (
-            <div className="border border-dashed border-gray-200 rounded p-10 text-center">
-              <p className="text-sm text-gray-400">
-                {requiresPrompt
-                  ? 'Enter a topic and press Generate.'
-                  : 'Press Generate to get a result.'}
-              </p>
-            </div>
-          )}
-
-          {!loading && result && (
-            <div className="border border-gray-200 rounded p-8 animate-fade-in">
-              <p className="text-base text-black leading-relaxed whitespace-pre-line">
-                {result}
-              </p>
-            </div>
-          )}
-
-          {!loading && result && (
-            <div className="flex items-center gap-5 mt-5">
-              <button
-                onClick={handleCopy}
-                className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-black transition-colors duration-150"
-              >
-                {copied ? (
-                  <Check size={13} strokeWidth={1.5} />
-                ) : (
-                  <Copy size={13} strokeWidth={1.5} />
-                )}
-                {copied ? 'Copied' : 'Copy'}
-              </button>
-
-              <button
-                onClick={handleSave}
-                className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-black transition-colors duration-150"
-              >
-                {saved ? (
-                  <Check size={13} strokeWidth={1.5} />
-                ) : (
-                  <Save size={13} strokeWidth={1.5} />
-                )}
-                {saved ? 'Saved' : 'Save'}
-              </button>
-
-              <button
-                onClick={handleRegenerate}
-                className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-black transition-colors duration-150"
-              >
-                <RefreshCw size={13} strokeWidth={1.5} />
-                Regenerate
-              </button>
-            </div>
-          )}
-        </div>
       </div>
+
+      {showIntensity && (
+        <div className="sheet-backdrop" onClick={() => setShowIntensity(false)}>
+          <section
+            className="bottom-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="intensity-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sheet-heading">
+              <div>
+                <p className="sheet-kicker">choose your damage</p>
+                <h2 id="intensity-title">intensity</h2>
+              </div>
+              <button onClick={() => setShowIntensity(false)} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="sheet-options">
+              {INTENSITIES.map((option) => (
+                <button
+                  key={option.value}
+                  onClick={() => {
+                    setIntensity(option.value);
+                    setShowIntensity(false);
+                  }}
+                  className={intensity === option.value ? 'selected' : ''}
+                >
+                  <span>{option.label}</span>
+                  <small>{option.description}</small>
+                  {intensity === option.value && <Check size={15} />}
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

@@ -40,10 +40,6 @@ export default function LoginView() {
   const [submitting, setSubmitting] = useState(false);
   const [resetSending, setResetSending] = useState(false);
 
-  if (!authLoading && session) {
-    return <Navigate to="/" replace />;
-  }
-
   const switchMode = useCallback(() => {
     setMode((m) => (m === 'login' ? 'signup' : 'login'));
     setError('');
@@ -116,6 +112,10 @@ export default function LoginView() {
       setResetSending(false);
     }
   }, [email]);
+
+  if (!authLoading && session) {
+    return <Navigate to="/" replace />;
+  }
 
   return (
     <div className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center px-4 py-12 bg-black">

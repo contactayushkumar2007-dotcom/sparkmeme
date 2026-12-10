@@ -4,7 +4,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['"Inter Tight"', 'Inter', 'sans-serif'],
+        display: ['Manrope', 'sans-serif'],
       },
     },
   },

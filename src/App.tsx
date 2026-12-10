@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { Bookmark, Info, Loader2, LogOut, X } from 'lucide-react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
-import { Bookmark, LogOut, Loader2 } from 'lucide-react';
 import type { GeneratorType, SavedItem } from './types';
 import { useAuth } from './contexts/AuthContext';
 import HomeView from './components/HomeView';
@@ -35,8 +35,8 @@ function HeaderAuth() {
 
   useEffect(() => {
     if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+    const onClick = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setOpen(false);
       }
     };
@@ -48,9 +48,9 @@ function HeaderAuth() {
     return (
       <button
         onClick={() => navigate('/login')}
-        className="px-4 py-1.5 text-xs font-medium rounded-full bg-white text-black hover:bg-neutral-200 transition-colors duration-150"
+        className="rounded-full bg-[#f4ece4] px-4 py-1.5 text-xs font-medium text-[#0b0908] transition-opacity duration-150 hover:opacity-80"
       >
-        Log in
+        log in
       </button>
     );
   }
@@ -61,20 +61,20 @@ function HeaderAuth() {
   return (
     <div className="relative" ref={menuRef}>
       <button
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen((value) => !value)}
         aria-label="Account menu"
-        className="w-8 h-8 rounded-full bg-white text-black text-xs font-bold flex items-center justify-center hover:opacity-80 transition-opacity duration-150"
+        className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f4ece4] text-xs font-bold text-[#0b0908] transition-opacity duration-150 hover:opacity-80"
       >
         {letter}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-52 bg-black border border-neutral-700 rounded-xl overflow-hidden animate-fade-in z-50">
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-neutral-800">
-            <span className="w-7 h-7 rounded-full bg-white text-black text-xs font-bold flex items-center justify-center flex-shrink-0">
+        <div className="absolute right-0 top-full z-50 mt-2 w-52 overflow-hidden rounded-xl border border-[rgba(255,240,230,0.08)] bg-[#151210] animate-fade-in">
+          <div className="flex items-center gap-3 border-b border-[rgba(255,240,230,0.08)] px-4 py-3">
+            <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#f4ece4] text-xs font-bold text-[#0b0908]">
               {letter}
             </span>
-            <p className="text-xs text-white truncate" title={email}>
+            <p className="truncate text-xs text-[#f4ece4]" title={email}>
               {email}
             </p>
           </div>
@@ -89,7 +89,7 @@ function HeaderAuth() {
                 setSigningOut(false);
               }
             }}
-            className="w-full flex items-center gap-2 px-4 py-3 text-xs text-neutral-300 hover:text-white hover:bg-neutral-900 transition-colors duration-150 disabled:opacity-50"
+            className="flex w-full items-center gap-2 px-4 py-3 text-xs text-[#8a7f76] transition-colors duration-150 hover:bg-[#0b0908] hover:text-[#f4ece4] disabled:opacity-50"
             disabled={signingOut}
           >
             {signingOut ? (
@@ -97,7 +97,7 @@ function HeaderAuth() {
             ) : (
               <LogOut size={13} strokeWidth={1.5} />
             )}
-            Log out
+            log out
           </button>
         </div>
       )}
@@ -107,24 +107,24 @@ function HeaderAuth() {
 
 function LoginPrompt({ onGoLogin, onClose }: { onGoLogin: () => void; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/70 animate-fade-in">
-      <div className="w-full max-w-sm bg-black border border-neutral-700 rounded-2xl p-8 text-center">
-        <h3 className="font-display text-2xl font-extrabold tracking-tight lowercase text-white leading-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b0908]/75 px-4 animate-fade-in">
+      <div className="w-full max-w-sm rounded-2xl border border-[rgba(255,240,230,0.08)] bg-[#151210] p-8 text-center">
+        <h3 className="font-display text-2xl font-extrabold lowercase leading-none tracking-tight text-[#f4ece4]">
           log in to continue
         </h3>
-        <p className="text-xs text-neutral-400 mt-3 leading-relaxed">
-          Create a free account or log in to run the generators.
+        <p className="mt-3 text-xs leading-relaxed text-[#8a7f76]">
+          create a free account or log in to generate something questionable.
         </p>
-        <div className="flex flex-col gap-2 mt-6">
+        <div className="mt-6 flex flex-col gap-2">
           <button
             onClick={onGoLogin}
-            className="py-2.5 text-sm font-semibold rounded-lg bg-white text-black hover:bg-neutral-200 transition-colors duration-150"
+            className="rounded-lg bg-[#f4ece4] py-2.5 text-sm font-semibold text-[#0b0908] transition-opacity duration-150 hover:opacity-80"
           >
             go to log in
           </button>
           <button
             onClick={onClose}
-            className="py-2.5 text-xs text-neutral-400 hover:text-white transition-colors duration-150"
+            className="py-2.5 text-xs text-[#8a7f76] transition-colors duration-150 hover:text-[#f4ece4]"
           >
             not now
           </button>
@@ -134,13 +134,61 @@ function LoginPrompt({ onGoLogin, onClose }: { onGoLogin: () => void; onClose: (
   );
 }
 
+function InfoSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <section
+        className="bottom-sheet info-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="how-it-works-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="sheet-heading">
+          <div>
+            <p className="sheet-kicker">the fine print</p>
+            <h2 id="how-it-works-title">how it works</h2>
+          </div>
+          <button onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="info-grid">
+          <div>
+            <h3>modes</h3>
+            <p><strong>dark jokes</strong> — short, sharp, and a little doomed.</p>
+            <p><strong>roast me</strong> — hand over a topic and accept the consequences.</p>
+            <p><strong>twisted advice</strong> — useful until the last sentence.</p>
+            <p><strong>anti-dad jokes</strong> — familiar structure, worse outlook.</p>
+          </div>
+          <div>
+            <h3>intensity</h3>
+            <p><strong>dark</strong> — lightly morbid and playful.</p>
+            <p><strong>darker</strong> — bleak, cynical, and sharper.</p>
+            <p><strong>pitch black</strong> — existential wit at full power.</p>
+          </div>
+          <div>
+            <h3>content rules</h3>
+            <p>dark absurdity is welcome. hate, sexual content, self-harm encouragement, and jokes about real private people are not.</p>
+            <p>every result stays short, punchy, shareable, and under 280 characters.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function AppShell() {
   const [view, setView] = useState<View>({ name: 'home' });
   const [savedItems, setSavedItems] = useState<SavedItem[]>(loadSaved);
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
-  const { user, loading } = useAuth();
+  const [showInfo, setShowInfo] = useState(false);
+  const { loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const isLoginPage = location.pathname === '/login';
+  const isChatHome = location.pathname === '/' && view.name === 'home';
 
   const persist = useCallback((items: SavedItem[]) => {
     try {
@@ -150,17 +198,6 @@ function AppShell() {
     }
   }, []);
 
-  const handleNavigate = useCallback(
-    (type: GeneratorType) => {
-      if (!user) {
-        setShowLoginPrompt(true);
-        return;
-      }
-      setView({ name: 'generator', type });
-    },
-    [user]
-  );
-
   const handleBack = useCallback(() => {
     setView({ name: 'home' });
     navigate('/');
@@ -168,8 +205,8 @@ function AppShell() {
 
   const handleSave = useCallback(
     (item: SavedItem) => {
-      setSavedItems((prev) => {
-        const next = [item, ...prev];
+      setSavedItems((previous) => {
+        const next = [item, ...previous];
         persist(next);
         return next;
       });
@@ -179,8 +216,8 @@ function AppShell() {
 
   const handleRemove = useCallback(
     (id: string) => {
-      setSavedItems((prev) => {
-        const next = prev.filter((item) => item.id !== id);
+      setSavedItems((previous) => {
+        const next = previous.filter((item) => item.id !== id);
         persist(next);
         return next;
       });
@@ -198,42 +235,52 @@ function AppShell() {
     navigate('/saved');
   }, [navigate]);
 
-  const onLoginPage = location.pathname === '/login';
-
   return (
-    <div className="min-h-screen bg-white text-black">
-      {/* Header */}
-      <header className="border-b border-gray-100">
-        <div className="max-w-3xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between">
+    <div className={`min-h-screen ${isChatHome ? 'chat-shell' : 'bg-white text-black'}`}>
+      {isChatHome && <span className="chat-ember" />}
+
+      <header
+        className={`relative z-30 border-b ${
+          isChatHome
+            ? 'border-[rgba(255,240,230,0.08)] bg-[#0b0908]/60'
+            : 'border-gray-100 bg-white'
+        }`}
+      >
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4 sm:px-8">
           <button
             onClick={goHome}
-            className="flex items-center gap-2 text-sm font-medium text-black hover:opacity-70 transition-opacity"
+            className={`flex items-center gap-2 transition-opacity duration-150 hover:opacity-75 ${
+              isChatHome ? 'text-[#f4ece4]' : 'text-black'
+            }`}
           >
-            <Logo size={32} />
-            <span className="font-display text-base font-extrabold tracking-tight lowercase">
+            <Logo size={30} />
+            <span className="font-display text-base font-extrabold lowercase tracking-tight">
               sparkmeme
             </span>
           </button>
 
-          <div className="flex items-center gap-5">
-            {!onLoginPage && (
+          <div className="flex items-center gap-4">
+            {!isLoginPage && !isChatHome && (
               <button
                 onClick={goSaved}
-                className={`flex items-center gap-1.5 text-xs transition-colors duration-150 ${
-                  view.name === 'saved'
-                    ? 'text-black'
-                    : 'text-gray-500 hover:text-black'
-                }`}
+                className="flex items-center gap-1.5 text-xs text-gray-500 transition-colors duration-150 hover:text-black"
               >
                 <Bookmark size={14} strokeWidth={1.5} />
                 Saved
-                {savedItems.length > 0 && (
-                  <span className="text-gray-400">{savedItems.length}</span>
-                )}
+                {savedItems.length > 0 && <span className="text-gray-400">{savedItems.length}</span>}
+              </button>
+            )}
+            {isChatHome && (
+              <button
+                onClick={() => setShowInfo(true)}
+                aria-label="How it works"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#8a7f76] transition-colors duration-150 hover:bg-[#151210] hover:text-[#f4ece4]"
+              >
+                <Info size={16} strokeWidth={1.6} />
               </button>
             )}
             {loading ? (
-              <div className="w-8 h-8 rounded-full border border-gray-200" />
+              <div className={`h-8 w-8 rounded-full border ${isChatHome ? 'border-[rgba(255,240,230,0.12)]' : 'border-gray-200'}`} />
             ) : (
               <HeaderAuth />
             )}
@@ -241,8 +288,7 @@ function AppShell() {
         </div>
       </header>
 
-      {/* Content */}
-      <main className="py-8 sm:py-12">
+      <main className={isChatHome ? '' : 'py-8 sm:py-12'}>
         <Routes>
           <Route path="/login" element={<LoginView />} />
           <Route
@@ -257,23 +303,28 @@ function AppShell() {
                   type={view.type}
                   onBack={handleBack}
                   onSave={handleSave}
+                  onRequireAuth={() => setShowLoginPrompt(true)}
                 />
               ) : (
-                <HomeView onNavigate={handleNavigate} />
+                <HomeView
+                  onSave={handleSave}
+                  onRequireAuth={() => setShowLoginPrompt(true)}
+                />
               )
             }
           />
         </Routes>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-gray-100 mt-auto">
-        <div className="max-w-3xl mx-auto px-4 sm:px-8 py-6">
-          <p className="text-xs text-gray-400 text-center">
-            SparkMeme — AI inspiration for content creators
-          </p>
-        </div>
-      </footer>
+      {!isChatHome && (
+        <footer className="mt-auto border-t border-gray-100">
+          <div className="mx-auto max-w-3xl px-4 py-6 sm:px-8">
+            <p className="text-center text-xs text-gray-400">
+              SparkMeme — AI inspiration for content creators
+            </p>
+          </div>
+        </footer>
+      )}
 
       {showLoginPrompt && (
         <LoginPrompt
@@ -284,14 +335,11 @@ function AppShell() {
           onClose={() => setShowLoginPrompt(false)}
         />
       )}
+      {showInfo && <InfoSheet onClose={() => setShowInfo(false)} />}
     </div>
   );
 }
 
-function App() {
-  return (
-    <AppShell />
-  );
+export default function App() {
+  return <AppShell />;
 }
-
-export default App;
