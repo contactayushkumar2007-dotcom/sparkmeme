@@ -107,9 +107,17 @@ async function callGeminiOnce(endpoint: string, opts: GeminiOptions): Promise<st
   });
 
   if (!res.ok) {
-    const errBody = await res.text().catch(() => "unreadable");
+    const errBody = await res.text().catch(() => "");
+    let detail = "";
+    try {
+      detail = JSON.parse(errBody)?.error?.message ?? "";
+    } catch {
+      detail = errBody;
+    }
     console.error(`[${opts.label}] Gemini API status ${res.status}:`, errBody);
-    const error = new Error(`Gemini API error (${res.status})`) as Error & {
+    const error = new Error(
+      `gemini ${res.status} ${sanitizeReason(detail || "request failed")}`
+    ) as Error & {
       geminiStatus?: number;
     };
     error.geminiStatus = res.status;
@@ -118,7 +126,7 @@ async function callGeminiOnce(endpoint: string, opts: GeminiOptions): Promise<st
 
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error("Gemini returned no content.");
+  if (!text) throw new Error("gemini returned no content");
   return String(text).trim();
 }
 
@@ -160,13 +168,19 @@ async function callGroq(userText: string): Promise<string> {
 
   if (!res.ok) {
     const errorText = await res.text().catch(() => "");
+    let detail = "";
+    try {
+      detail = JSON.parse(errorText)?.error?.message ?? "";
+    } catch {
+      detail = errorText;
+    }
     console.error(`[groq] Groq API status ${res.status}:`, errorText);
-    throw new Error(`Groq API error (${res.status})`);
+    throw new Error(`groq ${res.status} ${sanitizeReason(detail || "request failed")}`);
   }
 
   const data = await res.json();
   const text = data?.choices?.[0]?.message?.content?.trim();
-  if (!text) throw new Error("Groq returned no content.");
+  if (!text) throw new Error("groq returned no content");
   return text;
 }
 
@@ -174,16 +188,24 @@ function limitOutput(text: string): string {
   return text.trim().slice(0, MAX_OUTPUT_LENGTH);
 }
 
+function sanitizeReason(message: string): string {
+  let text = message.replace(/\s+/g, " ").trim();
+  for (const key of [geminiApiKey, groqApiKey]) {
+    if (key && key.length > 8) text = text.split(key).join("[redacted]");
+  }
+  return text.slice(0, 160) || "unknown error";
+}
+
 const handler: NetlifyHandler = async (event) => {
   if (event.httpMethod === "OPTIONS") return { statusCode: 200, body: "" };
   if (event.httpMethod !== "POST") {
-    return json(405, { error: "method_not_allowed", message: "Use POST." });
+    return json(405, { error: "method not allowed. use POST." });
   }
 
   try {
     const user = await verifyUser(event.headers.authorization);
     if (!user) {
-      return json(401, { error: "unauthorized", message: "Log in to generate." });
+      return json(401, { error: "log in to generate." });
     }
 
     let body: {
@@ -194,7 +216,7 @@ const handler: NetlifyHandler = async (event) => {
     try {
       body = JSON.parse(event.body || "{}");
     } catch {
-      return json(400, { error: "invalid_body", message: "Invalid JSON body." });
+      return json(400, { error: "invalid request body." });
     }
 
     const allowedTypes: GeneratorType[] = [
@@ -213,18 +235,16 @@ const handler: NetlifyHandler = async (event) => {
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : null;
 
     if (!type) {
-      return json(400, { error: "invalid_type", message: "Choose a valid generator." });
+      return json(400, { error: "choose a valid generator." });
     }
     if (prompt && prompt.length > MAX_PROMPT_LENGTH) {
       return json(400, {
-        error: "invalid_prompt",
-        message: `Prompt must be ${MAX_PROMPT_LENGTH} characters or fewer (got ${prompt.length}).`,
+        error: `prompt must be ${MAX_PROMPT_LENGTH} characters or fewer (got ${prompt.length}).`,
       });
     }
     if (type === "roast-me" && !prompt) {
       return json(400, {
-        error: "missing_prompt",
-        message: "Give the roast generator a topic or name.",
+        error: "give the roast generator a topic or name.",
       });
     }
 
@@ -234,37 +254,27 @@ const handler: NetlifyHandler = async (event) => {
 
     if (usesGroq) {
       if (!groqApiKey) {
-        return json(500, {
-          error: "config",
-          message: "AI is not configured on the server. Add GROQ_API_KEY.",
-        });
+        return json(500, { error: "missing GROQ_API_KEY" });
       }
       text = await callGroq(`${userText}\n\n${DARK_HUMOR_RULES}`);
     } else {
       if (!geminiApiKey) {
-        return json(500, {
-          error: "config",
-          message: "AI is not configured on the server. Add GEMINI_API_KEY.",
-        });
+        return json(500, { error: "missing GEMINI_API_KEY" });
       }
       text = await callGemini({ userText, label: type });
     }
 
     const output = limitOutput(text);
     if (!output) {
-      return json(502, {
-        error: "ai_failed",
-        message: "Couldn't generate content right now. Please try again.",
-      });
+      return json(502, { error: "ai returned empty output" });
     }
 
     return json(200, { text: output });
   } catch (error) {
     console.error("[generate] Unhandled error:", error);
-    return json(502, {
-      error: "ai_failed",
-      message: "Couldn't generate content right now. Please try again.",
-    });
+    const reason =
+      error instanceof Error ? sanitizeReason(error.message) : "unexpected server error";
+    return json(502, { error: reason });
   }
 };
 

@@ -208,11 +208,16 @@ export default function GeneratorView({
 
         {!loading && error && (
           <div className="chat-error animate-fade-in">
-            <p>
-              {authError
-                ? 'log in to generate. the void requires an account.'
-                : errorMessage || "couldn't generate anything useful."}
-            </p>
+            <div>
+              <p>
+                {authError
+                  ? 'log in to generate. the void requires an account.'
+                  : "couldn't generate anything useful."}
+              </p>
+              {errorMessage && (
+                <p className="chat-error-reason">Request failed: {errorMessage}</p>
+              )}
+            </div>
             <button onClick={generate}>try again</button>
           </div>
         )}

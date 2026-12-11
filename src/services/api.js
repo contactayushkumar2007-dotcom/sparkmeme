@@ -51,7 +51,7 @@ export async function generateContent(type, intensity, prompt) {
 
   if (!res.ok) {
     throw new GenerationError(
-      data.message || `Request failed (${res.status}).`,
+      data.error || data.message || `Request failed (${res.status}).`,
       data.debug
     );
   }

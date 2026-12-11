@@ -17,7 +17,7 @@
 - State-reactive glow: `.generating` class brightens glow and speeds up animation; single soft pulse on result.
 - Film grain noise overlay (~3–4% opacity) to prevent gradient banding/flatness.
 - Performance rules: animate only `transform` and `opacity`; `prefers-reduced-motion` → slow 40s drift (not frozen).
-- Patterns to prefer: inline error messages, loading spinners on submit buttons, show/hide password toggles, avatar dropdown.
+- Patterns to prefer: inline error messages, loading spinners on submit buttons, show/hide password toggles, avatar dropdown. Error cards show a friendly message plus the server's real reason as small muted text beneath (e.g. "Request failed: gemini 404 model not found").
 
 ## Decisions, constraints & rationale
 
@@ -25,12 +25,13 @@
 - Supabase Auth (`getSession` + `onAuthStateChange`); env via `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`, never hardcoded.
 - DB: `public.profiles` table + `handle_new_user` trigger, RLS limited to owning user.
 - AI calls server-side only: Netlify Function `netlify/functions/generate` uses `GEMINI_API_KEY` (flash + fallback) for advice/personas/jokes, `GROQ_API_KEY` for custom captions; reads from `process.env` only. Requires `Authorization: Bearer <Supabase access token>`, 401 if unauthenticated.
+- Error handling (new): entire generate handler wrapped in try/catch; every failure path returns JSON `{ error: "<short real reason>" }` (e.g. "missing GEMINI_API_KEY", "gemini 404 model not found", "groq 429 rate limit"). Any API key that could surface in a message is replaced with "[redacted]" before sending. Frontend API layer surfaces the reason; chat error card renders it as muted text under the main message.
 - Old anonymous rate limits dropped in favor of auth-gating; per-user daily limits not re-implemented.
 - Lucide icons only; `@/` path alias; Netlify config in `netlify.toml`.
 
 ## Open questions & assumptions
 
-- `GEMINI_API_KEY` and `GROQ_API_KEY` must be set in Netlify site settings; until then generators show a "not configured" message.
+- `GEMINI_API_KEY` and `GROQ_API_KEY` must be set in Netlify site settings; until then generators show a "not configured" message. Function error-message changes only take effect after next deploy.
 - Per-user daily limits may be requested later.
 - Sign-up/reset email flow not yet verified live.
 - Assumed email/password is the only auth method; no OAuth requested.

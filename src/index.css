@@ -297,6 +297,14 @@ input {
   line-height: 1.5;
 }
 
+.chat-error-reason {
+  margin-top: 0.25rem;
+  color: #8a7f76;
+  font-size: 0.625rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
 .chat-controls {
   position: fixed;
   right: 0;
